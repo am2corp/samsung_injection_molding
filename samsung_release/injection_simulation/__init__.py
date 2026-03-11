@@ -303,12 +303,22 @@ class _FlowfrontData(_tp.NamedTuple):
 class _PhoneFilltimeData:
     def for_inference(self, sample_path: str):
         return base_dataset.DataSetPhoneFillTimeFull.from_sample_dir(
-            sample_path, load_filltime=False
+            sample_path, load_filltime=False, load_gates=False,
         )
 
     def for_train(self, sample_path: str):
         return base_dataset.DataSetPhoneFillTimeFull.from_sample_dir(
-            sample_path, load_filltime=True
+            sample_path, load_filltime=True, load_gates=False,
+        )
+
+    def for_inference_with_gates(self, sample_path: str):
+        return base_dataset.DataSetPhoneFillTimeFull.from_sample_dir(
+            sample_path, load_filltime=False, load_gates=True,
+        )
+
+    def for_train_with_gates(self, sample_path: str):
+        return base_dataset.DataSetPhoneFillTimeFull.from_sample_dir(
+            sample_path, load_filltime=True, load_gates=True
         )
 
     def for_inference_from_dfs(
@@ -318,6 +328,7 @@ class _PhoneFilltimeData:
         properties: DataFrame,
         runner_element: DataFrame,
         tcode_runner: DataFrame,
+        gates: DataFrame = None,
     ):
         raw_data = base_rawdata.RawDataForPhoneFillTime.from_dfs(
             coordinates=coordinates,
@@ -325,6 +336,7 @@ class _PhoneFilltimeData:
             properties=properties,
             runner_element=runner_element,
             tcode_runner=tcode_runner,
+            gates=gates,
             filltime=None,
         )
 
@@ -338,6 +350,7 @@ class _PhoneFilltimeData:
         runner_element: DataFrame,
         tcode_runner: DataFrame,
         filltime: DataFrame,
+        gates: DataFrame = None,
     ):
 
         raw_data = base_rawdata.RawDataForPhoneFillTime.from_dfs(
@@ -346,6 +359,7 @@ class _PhoneFilltimeData:
             properties=properties,
             runner_element=runner_element,
             tcode_runner=tcode_runner,
+            gates=gates,
             filltime=filltime,
         )
 

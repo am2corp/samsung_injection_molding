@@ -75,14 +75,17 @@ class DataSetPhoneFillTimeFull(tp.NamedTuple):
     @classmethod
     def from_sample_dir(cls,
                         sample_dir: str,
-                        load_filltime:bool=True) -> 'DataSetPhoneFillTimeFull':
+                        load_filltime:bool=True,
+                        load_gates:bool=True) -> 'DataSetPhoneFillTimeFull':
 
         filltime_csv = f"{sample_dir}/filltime.csv" if load_filltime else None
+        gates_csv = f"{sample_dir}/gates.csv" if load_gates else None
         raw_data = RawDataForPhoneFillTime.from_files(
                     coordinates_csv=f"{sample_dir}/coordinates.csv",
                     edges_csv=f"{sample_dir}/edges.csv",
                     element_1d_udm=f"{sample_dir}/udm.udm",
                     properties_csv=f"{sample_dir}/property.csv",
+                    gates_csv=gates_csv,
                     filltime_csv=filltime_csv
             )
 

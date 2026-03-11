@@ -14,6 +14,7 @@ from injection_simulation.src.pkg_module_tuple.utils import segment_numpy as snp
 class RawDataElmenet1DProtocol(tp.Protocol):
 
     element_1d: pd.DataFrame
+    gates: pd.DataFrame = None # Optional
 
 # %%
 
@@ -56,7 +57,13 @@ class FeatRunnerDirection(tp.NamedTuple):
         pairs = inv_idx.reshape((-1,2))
 
         runner_coordinates = pairs_coordinates_flaten[unique_idx]
-        initial_node =  np.logical_and(runner_coordinates[:,0]==0,runner_coordinates[:,1]==0).astype(int)
+
+        if raw_data.gates is None:
+            initial_node = cls._detect_single_init_node(runner_coordinates=runner_coordinates)
+
+        else:
+            initial_node = cls._detect_init_node_from_gates(runner_raw_idx=unique,
+                                                            gates=raw_data.gates)
 
         pairs, dist = cls._loop_for_distance_and_edge_direction(initial_node=initial_node,
                                                     pairs=pairs,
@@ -87,6 +94,31 @@ class FeatRunnerDirection(tp.NamedTuple):
         edge_dist = np.linalg.norm(pairs_coordinates[:,:3] - pairs_coordinates[:,3:],axis=-1)
 
         return pairs_coordinates_flaten, edge_dist
+
+    @classmethod
+    def _detect_single_init_node(cls,
+                                runner_coordinates: Array[float,Shape['n_runner, xyz']]
+                                ) -> Array[int, Shape['n_runner']]:
+        
+        initial_node =  np.logical_and(runner_coordinates[:,0]==0,runner_coordinates[:,1]==0).astype(int)
+
+        return initial_node
+    
+    @classmethod
+    def _detect_init_node_from_gates(cls,
+                                runner_raw_idx: Array[int,Shape['n_runner']],
+                                gates: pd.DataFrame,
+                                ) -> Array[int, Shape['n_runner']]:
+
+        gates = gates.sort_values(['Z'])
+        gates[['X','Y']] = gates[['X','Y']].round(4)
+
+        gates_lowest = gates.groupby(['X','Y']).first().reset_index()
+
+        initial_node = np.isin(runner_raw_idx,gates_lowest['NodeId'].values).astype(int)
+
+        return initial_node
+
 
     @classmethod
     def _loop_for_distance_and_edge_direction(cls,

@@ -21,6 +21,9 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
     edges: pd.DataFrame
     properties: pd.DataFrame
 
+    # Optional data
+    gates: pd.DataFrame
+
     # GT data
     filltime: pd.DataFrame = None
 
@@ -33,7 +36,8 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
         runner_element: pd.DataFrame=None,
         tcode_runner:pd.DataFrame=None,
         element_1d_udm:str = None,
-        filltime: pd.DataFrame= None,  
+        filltime: pd.DataFrame = None,  
+        gates: pd.DataFrame = None,
     ) -> "RawDataForPhoneFillTime":
         
         coordinates = coordinates.set_index('NodeIndex')
@@ -77,6 +81,7 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
             edges=edges,
             properties=properties,
             filltime=filltime,
+            gates=gates,
         )
 
     @classmethod
@@ -87,18 +92,21 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
         properties_csv: str,
         element_1d_udm: str,
         filltime_csv: str = None,
+        gates_csv : str = None,
     ) -> "RawDataForPhoneFillTime":
 
         coordinates = pd.read_csv(coordinates_csv)
         edges = pd.read_csv(edges_csv)
         properties = pd.read_csv(properties_csv)
         filltime = None if filltime_csv is None else pd.read_csv(filltime_csv)
+        gates = None if gates_csv is None else pd.read_csv(gates_csv)
 
         return cls._processing(
             coordinates=coordinates,
             edges=edges,
             properties=properties,
             element_1d_udm=element_1d_udm,
+            gates=gates,
             filltime=filltime,
         )
     
@@ -111,6 +119,7 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
         runner_element: pd.DataFrame,
         tcode_runner:pd.DataFrame,
         filltime: pd.DataFrame = None,
+        gates: pd.DataFrame = None
     ) -> "RawDataForPhoneFillTime":
 
         return cls._processing(
@@ -119,6 +128,7 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
             properties=properties,
             runner_element=runner_element,
             tcode_runner=tcode_runner,
+            gates=gates,
             filltime=filltime,
         )
 
