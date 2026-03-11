@@ -1,0 +1,1 @@
+from injection_simulation.src.curriculum.time_length import get_cut_size

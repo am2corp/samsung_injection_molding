@@ -1,0 +1,223 @@
+#%%
+import typing as tp
+
+import numpy as np
+import pandas as pd
+
+from injection_simulation.src.ij_types import Array, Shape, DataFrame
+
+from injection_simulation.src.pkg_module_tuple.RawData import RawDataForPhoneDeflection
+
+from injection_simulation.src.pkg_module_tuple.Features.PhoneFillTime import (
+    FeatNodeCoordinateType)
+
+from injection_simulation.src.pkg_module_tuple.Features.PhoneFillTime import (
+    FeatRunnerDirection)
+
+from injection_simulation.src.pkg_module_tuple.Features.PhoneFillTime import (
+    FeatProductElementSenderReceiver,
+    FeatProductKNNSenderReceiver,
+    FeatProductDistance,
+    FeatProductGrid
+)
+
+from injection_simulation.src.pkg_module_tuple.Features.PhoneFillTime import FeatProperties
+from injection_simulation.src.pkg_module_tuple.Features.PhoneFillTime import FeatLinker
+
+from scipy.spatial import KDTree
+
+K_NEIGHBORS = 20
+
+#%%
+class DataSetPhoneDeflectionVanilla(tp.NamedTuple):
+
+    # 1. Runners nodes data
+    runner_coordinates: Array[float, Shape["n_runner, xyz"]]
+    runner_distance: Array[float,Shape['n_runner']]
+    runner_senders: Array[int,Shape['n_runner_edge']]
+    runner_receivers: Array[int,Shape['n_runner_edge']]
+    runner_linker_features: Array[float,Shape['n_runner']]
+
+    # 2. Product nodes data
+    product_coordinates: Array[float,Shape['n_product, xyz']]
+    product_distance: Array[float,Shape['n_product']]
+    product_senders: Array[int,Shape['n_product_edge']]
+    product_receivers: Array[int,Shape['n_product_edge']]
+    product_linker_features: Array[float,Shape['n_product']]
+
+    # 3. Product-Grid Nodes data
+    grid_coordinates: Array[float,Shape['n_grid, xyz']]
+    grid_density: Array[int,Shape['n_grid']]
+    product_id_senders: Array[int,Shape['n_p2g_edge']]
+    grid_id_receivers: Array[int,Shape['n_p2g_edge']]
+
+    # 4. Porperty
+    properties: Array[float,Shape['1, n_prop']]
+
+    # Target
+    product_deflection: Array[float,Shape['n_product']]
+    linker_deflection: Array[float,Shape['n_linker']]
+
+    @classmethod
+    def from_sample_dir(cls,
+                        sample_dir: str) -> 'DataSetPhoneDeflectionVanilla':
+
+        raw_data = RawDataForPhoneDeflection.from_files(
+                    coordinates_csv=f"{sample_dir}/coordinates.csv",
+                    edges_csv=f"{sample_dir}/edges.csv",
+                    element_1d_udm=f"{sample_dir}/udm.udm",
+                    properties_csv=f"{sample_dir}/property.csv",
+                    pack_holding_csv=f"{sample_dir}/pack_holding_control.csv",
+                    deflection_csv=f"{sample_dir}/deflection.csv"
+            )
+
+        return cls.from_rawdata(raw_data=raw_data)       
+
+    @classmethod
+    def from_rawdata(cls, raw_data: RawDataForPhoneDeflection) -> 'DataSetPhoneDeflectionVanilla':
+
+        feat_nodes = FeatNodeCoordinateType.from_rawdata(raw_data=raw_data)
+
+        # Runner node processing
+        feat_runners = FeatRunnerDirection.from_rawdata(raw_data=raw_data)
+        
+        # Product node processing
+        feat_element = FeatProductElementSenderReceiver.from_featdata(feat_data=feat_nodes)
+        feat_distance = FeatProductDistance.from_array(
+            product_senders=feat_element.product_senders,
+            product_receivers=feat_element.product_receivers,
+            product_edge_dist=feat_element.product_edge_dist,
+            product_raw_idx=feat_element.product_raw_idx,
+            runner_dist=feat_runners.runner_dist,
+            runner_raw_idx=feat_runners.runner_raw_idx
+            )
+        
+        # Grid features processing
+        feat_grid = FeatProductGrid.from_featdata(feat_data=feat_nodes)
+
+        # properties scaling
+        feat_prop = FeatProperties.from_rawdata(raw_data=raw_data)
+
+        # Linkers
+        feat_linker = FeatLinker.from_array(node_type=feat_nodes.node_type,
+                                            node_raw_idx=feat_nodes.node_raw_idx,
+                                            runner_raw_idx=feat_runners.runner_raw_idx,
+                                            product_raw_idx=feat_element.product_raw_idx,
+                                            product_coordinates=feat_element.product_coordinates)
+        product_linker_features = np.concatenate([feat_linker.product_is_linker[:,None],feat_linker.product_linker_features],axis=-1)
+
+        # Target data
+        runner_deflection = None
+        product_deflection = None
+        linker_deflection = None
+        if not raw_data.deflection is None:
+            product_deflection = raw_data.deflection.loc[feat_element.product_raw_idx].values
+            linker_deflection = raw_data.deflection.loc[feat_linker.linker_raw_idx].values
+
+        return cls(
+            # Gathering Runners data
+            runner_coordinates = feat_runners.runner_coordinates,
+            runner_distance = feat_runners.runner_dist,
+            runner_senders = feat_runners.runner_senders,
+            runner_receivers = feat_runners.runner_receivers,
+            runner_linker_features = None,
+
+            # Gathering Product data,
+            product_senders = feat_element.product_senders,
+            product_receivers = feat_element.product_receivers,
+            product_coordinates = feat_element.product_coordinates,
+            product_distance = feat_distance.product_dist,
+            product_linker_features = product_linker_features,
+
+            # Grid features,
+            grid_coordinates = feat_grid.grid_coordinates,
+            grid_density = feat_grid.grid_density,
+            product_id_senders = feat_grid.product_idx,
+            grid_id_receivers = feat_grid.grid_idx,
+
+            # Properties
+            properties = feat_prop.properties,
+
+            # Target
+            product_deflection=product_deflection,
+            linker_deflection=linker_deflection
+            )
+    
+    def subsample_product_nodes(self,
+                    n_prodcut_nodes: int = 50_000,
+                    k_nn_edges: int = K_NEIGHBORS,
+                    ) -> 'DataSetPhoneDeflectionVanilla':
+        
+        coordinates = self.product_coordinates
+        distance = self.product_distance
+        product_linker_features = self.product_linker_features
+
+        idx_linker = np.where(product_linker_features[:,0]==1)[0]
+
+        n_nodes = len(coordinates)
+        idx_sub = np.random.choice(a=np.setdiff1d(np.arange(n_nodes),idx_linker),size=n_prodcut_nodes - len(idx_linker),replace=False)
+        idx_sub = np.concatenate([idx_linker,idx_sub])
+        idx_sub = np.sort(idx_sub)
+
+        sub_coord = coordinates[idx_sub]
+        sub_dist = distance[idx_sub]
+        sub_linker_features = product_linker_features[idx_sub]
+
+        if not self.product_deflection is None:
+            sub_deflection = self.product_deflection[idx_sub]
+
+        # Create kNN Graph
+        kd_prod = KDTree(data=sub_coord)
+        _ , knearest = kd_prod.query(x=sub_coord,k=k_nn_edges+1)
+        sub_product_receivers = np.repeat(knearest[:,0],repeats=k_nn_edges)
+        sub_product_senders = knearest[:,1:].flatten()
+
+        # Connect Product to the Grid
+        ## Node -> Grid should be a single and unique link
+        
+        _prod_senders_select = np.isin(self.product_id_senders,idx_sub)
+        prod_id_senders_select_sub = self.product_id_senders[_prod_senders_select]
+        sub_product_id_senders= np.searchsorted(prod_id_senders_select_sub,idx_sub)
+        sub_grid_id_receivers = self.grid_id_receivers[_prod_senders_select]
+
+        return type(self)(
+            # Same Runners data
+            runner_coordinates = self.runner_coordinates,
+            runner_distance = self.runner_distance,
+            runner_senders = self.runner_senders,
+            runner_receivers = self.runner_receivers,
+            runner_linker_features = self.runner_linker_features,
+            
+            # Gathering Product data,
+            product_senders = sub_product_senders,
+            product_receivers = sub_product_receivers,
+            product_coordinates = sub_coord,
+            product_distance = sub_dist,
+            product_linker_features = sub_linker_features,
+
+            # Grid features,
+            grid_coordinates = self.grid_coordinates,
+            grid_density = self.grid_density,
+            product_id_senders = sub_product_id_senders,
+            grid_id_receivers = sub_grid_id_receivers,
+
+            # Properties
+            properties = self.properties,
+
+            # Target
+            product_deflection=sub_deflection,
+            linker_deflection=self.linker_deflection,
+        )
+
+    def __str__(self) -> str:
+        str_list = list()
+
+        for name in self._fields:
+            value = getattr(self,name)
+            if isinstance(value,np.ndarray):
+                str_list.append(f"{name}: {getattr(self,name).shape}")
+
+        return "\n".join(str_list)
+
+    def __repr__(self):
+        return str(self)

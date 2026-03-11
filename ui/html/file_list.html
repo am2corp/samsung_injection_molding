@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Access Dashboard</title>
+<script src="https://www.google.com/search?q=https://cdn.tailwindcss.com"></script>
+<link href="https://www.google.com/search?q=https://fonts.googleapis.com/css2%3Ffamily%3DInter:wght%40400%3B600%3B700%26display%3Dswap" rel="stylesheet">
+<style>
+body { font-family: 'Inter', sans-serif; background-color: #f4f7f9; }
+</style>
+</head>
+<body class="p-8">
+
+<div class="max-w-3xl mx-auto bg-white shadow-xl rounded-xl p-8">
+<h1 class="text-3xl font-bold text-gray-800 mb-6 border-b pb-2">Prediction Dashboard</h1>
+
+<div class="space-y-8">
+    
+    {% if results %}
+        {% for folder_name, files in results.items() %}
+            <div class="border border-indigo-200 rounded-xl shadow-lg p-6 bg-indigo-50">
+                
+                <h2 class="text-xl font-semibold text-indigo-800 mb-4 inline-flex items-center">
+                    {{ folder_name }} 
+                </h2>
+                
+                <ul class="space-y-3 pl-4">
+                    {% for filename in files %}
+                    
+                    <li class="p-3 bg-white border border-gray-100 rounded-lg flex justify-between items-center transition duration-150 hover:bg-green-50">
+                        
+                        <span class="text-gray-700 font-medium">{{ filename }}</span>
+
+                        <a href="{{ url_for('access_file', folder_name=folder_name, filename=filename) }}" 
+                            class="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-full shadow-md hover:bg-green-700 transition duration-200">
+                            View Image
+                        </a>
+                    </li>
+                    
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endfor %}
+    {% else %}
+        <p class="text-lg text-gray-500 p-4 border rounded-md">No folders or files found in the <code>./results/</code> directory.</p>
+    {% endif %}
+
+</div>
+
+</div>
+
+</body>
+</html>

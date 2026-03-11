@@ -1,0 +1,10 @@
+*.pyc
+*.gif
+*.csv
+*.udm
+*.pkl
+*.zip
+*.log
+*.png
+
+__pycache__
