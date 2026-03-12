@@ -25,7 +25,7 @@ class PositionBlock(nn.Module):
             LinearAttention(
                 features=self.features,
                 num_heads=self.num_heads,
-                block_init=jax.nn.initializers.ones
+                # block_init=jax.nn.initializers.ones # Do not use ones initializer which implies Inf values when the skipp connection is done
             )
             for _ in range(self.num_cross)
         ]
@@ -39,7 +39,7 @@ class PositionBlock(nn.Module):
         self.self_attn = LinearPosAttention(
             features=self.features,
             num_heads=self.num_heads,
-            block_init=jax.nn.initializers.zeros
+            # block_init=jax.nn.initializers.zeros
         )
         
         self.ffn2 = FFN(
@@ -92,8 +92,8 @@ class PositionBlock(nn.Module):
         bias = z
 
         z = self.self_attn(query_input=pos_x,
-                           key_input=pos_x,
-                           value_input=z)
+                        key_input=pos_x,
+                        value_input=z)
         z = self.norm3(z + bias)
         
         # Mixture

@@ -1,5 +1,6 @@
 # %% ----------------------------------------
-NAME = "03_filltime_cover_rear_distfeatures"
+# NAME = "03_filltime_cover_rear_distfeatures" # v1
+NAME = "2601_filltime_cover_rear_distfeatures" # v2
 # %% ----------------------------------------
 import os, sys
 os.environ['CUDA_VISIBLE_DEVICES'] = '3'
@@ -14,6 +15,7 @@ sys.path.append(f"{parent_dir}/samsung_release")
 import injection_simulation as ij
 ijt = ij.types
 param_path = f"{ij.PARAMS_DIR}/{NAME}.pkl"
+# param_path = f"{ij.PARAMS_DIR}/03_filltime_cover_rear_distfeatures.pkl"
 model_path = f"{ij.MODEL_DIR}/{NAME}.pkl"
 # %% ----------------------------------------
 from model_pkg import Exporter

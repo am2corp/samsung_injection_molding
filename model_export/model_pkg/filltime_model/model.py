@@ -139,8 +139,8 @@ class MoMoEGNOTwDist2Gate(nn.Module):
                     features=self.features
             )
         self.gate_stem = nn.Dense(features=self.features,
-                                  kernel_init=jax.nn.initializers.ones,
-                                  bias_init=jax.nn.initializers.zeros)
+                                kernel_init=jax.nn.initializers.ones,
+                                bias_init=jax.nn.initializers.zeros)
 
         self.blocks = list(
             block.PositionBlock(
