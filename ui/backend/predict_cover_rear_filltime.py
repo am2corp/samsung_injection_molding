@@ -16,10 +16,12 @@ import typing as tp
 import numpy as np
 
 #%%
-MODEL_NAME = "03_filltime_cover_rear_distfeatures"
-PARAM_NAME = "2601_filltime_cover_rear_distfeatures"
+# MODEL_NAME = "03_filltime_cover_rear_distfeatures"
+# PARAM_NAME = "2601_filltime_cover_rear_distfeatures"
+MODEL_NAME = "2601_filltime_cover_rear_distfeatures"
 model = ij.Model.cover_rear.filltime.from_name(MODEL_NAME)
-params = ij.load_prams(PARAM_NAME)
+# params = ij.load_prams(PARAM_NAME)
+params = ij.load_prams(MODEL_NAME)
 
 #%%#
 def load_data(sample_path:str,
