@@ -230,6 +230,15 @@ class DataSetPhoneFillTimeFull(tp.NamedTuple):
         sub_product_id_senders= np.searchsorted(prod_id_senders_select_sub,idx_sub)
         sub_grid_id_receivers = self.grid_id_receivers[_prod_senders_select]
 
+        ## FIX (disabled): the logic above assumes idx_sub is sorted, but linkers are put first,
+        ## so product->grid links get scrambled depending on node numbering.
+        ## The version below maps local node k <-> grid of idx_sub[k], independent of numbering.
+        # _sorter = np.argsort(self.product_id_senders)
+        # _pos = _sorter[np.searchsorted(self.product_id_senders, idx_sub, sorter=_sorter)]
+        # assert np.array_equal(self.product_id_senders[_pos], idx_sub), "Each product node must have exactly one grid link"
+        # sub_product_id_senders = np.arange(len(idx_sub))
+        # sub_grid_id_receivers = self.grid_id_receivers[_pos]
+
         return type(self)(
             # Same Runners data
             runner_coordinates = self.runner_coordinates,
