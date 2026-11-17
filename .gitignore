@@ -6,5 +6,10 @@
 *.zip
 *.log
 *.png
+.venv*
 
+# setup_links.sh가 생성하는 심볼릭 링크
+model_export/injection_simulation
+samsung_release/data
+samsung_release/test_scripts/model_pkg
 __pycache__
