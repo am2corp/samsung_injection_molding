@@ -43,10 +43,12 @@ AI 개발 측 디렉토리입니다. 핵심 DL 아키텍처, 학습 과정, 모�
 
 | 예측 항목 | cover_rear | phone |
 |---|---|---|
-| filltime | `03_filltime_cover_rear_distfeatures` | `PhoneFillTime_25.12` |
+| filltime | `2601_filltime_cover_rear_distfeatures`* | `PhoneFillTime_25.12` |
 | flowfront | `flowfront_cover_rear` | |
 | deflection | | `PhoneDeflection_25.12` |
 | clampforce | `CoverRearClampForce_25.12` | |
+
+\* 2024년 최초 배포 이후 업데이트된 모델입니다(2025년 업데이트). 최초 배포 모델은 `03_filltime_cover_rear_distfeatures`이며, `MODEL_NAME_DICT`에는 아직 최초 배포 모델로 지정되어 있습니다.
 
 ## 실행 환경
 
@@ -76,7 +78,9 @@ pip install -r requirements.txt
 
 아래 항목은 용량 및 보안 문제로 저장소에 포함되지 않으므로 별도로 준비해야 합니다.
 
-- **AI 모델 가중치 (`*.pkl`)**: `samsung_release/injection_simulation/src/serialized_model/`에 위치해야 합니다.
+- **AI 모델 가중치 (`*.pkl`)**: 모델명이 같은 두 파일이 한 쌍으로 함께 사용되며, 둘 다 있어야 추론이 가능합니다.
+  - `samsung_release/injection_simulation/src/serialized_model/{모델명}.pkl`: 직렬화된 모델
+  - `samsung_release/injection_simulation/params/{모델명}.pkl`: 모델 파라미터
 - **데이터 디렉토리 (`samsung_release/data`)**: 테스트 목적으로만 사용되며, `setup_links.sh`로 심볼릭 링크를 연결합니다.
 - **Docker 이미지 (`ijsim_v1_2025.tar`)**: 배포에 사용된 컨테이너 이미지입니다. `docker load -i ijsim_v1_2025.tar`로 불러올 수 있습니다.
   
