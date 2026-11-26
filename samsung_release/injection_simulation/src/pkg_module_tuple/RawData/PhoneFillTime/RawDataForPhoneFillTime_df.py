@@ -66,6 +66,7 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
             coordinates_df=coordinates,
             edges_df=edges,
         )
+        coordinates = cls._fix_y_direction(coordinates_df=coordinates, edges_df=edges)
         element_1d_processor.merge_with_coordinates(coord_df=coordinates)
         element_1d_df = element_1d_processor.df
 
@@ -166,6 +167,44 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
             )  # Camera holes are mostly at (x<0, y>0)
 
             coordinates_df = coordinates_permute_df
+
+        return coordinates_df
+
+    @classmethod
+    def _fix_y_direction(
+        cls,
+        coordinates_df: pd.DataFrame,
+        edges_df: pd.DataFrame,
+        ambiguity_ratio: float = 0.1,
+    ) -> pd.DataFrame:
+        """
+        Resolve the 180-degree ambiguity left by _check_xy (which only puts the length along Y).
+        Must run after _center_to_start_node (start node at X=0, Y=0).
+
+        Convention: the product lies on the +Y side of the start node.
+        If the product centroid is clearly on the -Y side, rotate 180 degrees around Z: (x, y) -> (-x, -y).
+        If |mean Y| <= ambiguity_ratio * (Y extent), the direction cannot be decided reliably:
+        coordinates are kept unchanged and a warning is raised.
+        """
+        import warnings
+
+        product_idx = np.unique(edges_df.values)
+        product_y = coordinates_df.loc[coordinates_df.index.intersection(product_idx), "Y"].values
+
+        mean_y = product_y.mean()
+        extent_y = product_y.max() - product_y.min()
+
+        if abs(mean_y) <= ambiguity_ratio * extent_y:
+            warnings.warn(
+                "Product lies on both sides of the start node along Y "
+                f"(mean Y={mean_y:.4g}, Y extent={extent_y:.4g}): Y direction kept unchanged. "
+                "Predictions for this part may depend on its orientation."
+            )
+            return coordinates_df
+
+        if mean_y < 0:
+            coordinates_df = coordinates_df.copy()
+            coordinates_df[["X", "Y"]] = -coordinates_df[["X", "Y"]]
 
         return coordinates_df
 
