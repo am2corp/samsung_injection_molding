@@ -225,10 +225,17 @@ class DataSetPhoneFillTimeFull(tp.NamedTuple):
         # Connect Product to the Grid
         ## Node -> Grid should be a single and unique link
         
-        _prod_senders_select = np.isin(self.product_id_senders,idx_sub)
-        prod_id_senders_select_sub = self.product_id_senders[_prod_senders_select]
-        sub_product_id_senders= np.searchsorted(prod_id_senders_select_sub,idx_sub)
-        sub_grid_id_receivers = self.grid_id_receivers[_prod_senders_select]
+        # [PATCH fix_grid_mapping] idx_sub is NOT sorted (linkers first): link local node k <-> grid of idx_sub[k].
+        # Previous (wrong) logic, kept for reference:
+        # _prod_senders_select = np.isin(self.product_id_senders,idx_sub)
+        # prod_id_senders_select_sub = self.product_id_senders[_prod_senders_select]
+        # sub_product_id_senders= np.searchsorted(prod_id_senders_select_sub,idx_sub)
+        # sub_grid_id_receivers = self.grid_id_receivers[_prod_senders_select]
+        _sorter = np.argsort(self.product_id_senders)
+        _pos = _sorter[np.searchsorted(self.product_id_senders, idx_sub, sorter=_sorter)]
+        assert np.array_equal(self.product_id_senders[_pos], idx_sub), "Each product node must have exactly one grid link"
+        sub_product_id_senders = np.arange(len(idx_sub))
+        sub_grid_id_receivers = self.grid_id_receivers[_pos]
 
         ## FIX (disabled): the logic above assumes idx_sub is sorted, but linkers are put first,
         ## so product->grid links get scrambled depending on node numbering.
