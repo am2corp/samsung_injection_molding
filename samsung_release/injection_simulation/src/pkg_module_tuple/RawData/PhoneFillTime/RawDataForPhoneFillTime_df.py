@@ -66,6 +66,7 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
             coordinates_df=coordinates,
             edges_df=edges,
         )
+        # [PATCH fix_y_direction] 180-degree consistency: product on the +Y side of the start node.
         coordinates = cls._fix_y_direction(coordinates_df=coordinates, edges_df=edges)
         element_1d_processor.merge_with_coordinates(coord_df=coordinates)
         element_1d_df = element_1d_processor.df
@@ -170,6 +171,7 @@ class RawDataForPhoneFillTime(tp.NamedTuple):
 
         return coordinates_df
 
+    # [PATCH fix_y_direction]
     @classmethod
     def _fix_y_direction(
         cls,
