@@ -52,12 +52,21 @@ AI 개발 측 디렉토리입니다. 핵심 DL 아키텍처, 학습 과정, 모�
 
 ## 실행 환경
 
-개발 및 배포 시 Docker 컨테이너 환경에서 사용되었으며, 해당 환경의 패키지 목록은 `requirements.txt`에 있습니다.
+패키지 목록은 두 가지 파일로 제공됩니다.
+
+| 파일 | 설명 |
+|---|---|
+| `requirements-min.txt` | 실행에 필요한 최소 패키지만 버전을 고정한 목록입니다. 이 목록으로 설치하여 동작을 테스트하였으며, **새 환경 구성 시 권장**합니다. |
+| `requirements.txt` | 개발 및 배포 시 사용한 Docker 컨테이너 환경의 전체 패키지 목록입니다(`pip freeze`). 배포 환경을 그대로 재현해야 할 때 참고용으로 사용합니다. |
 
 - Python 3.11
 - 주요 패키지: `jax`/`jaxlib` 0.4.30 (CUDA 12), `flax` 0.8.5, `optax` 0.2.2, `xgboost` 3.1.2, `pandas` 2.3.3, `Flask` 3.1.2
 
 ```bash
+# 권장: 테스트된 최소 패키지 구성
+pip install -r requirements-min.txt
+
+# 배포 당시 환경 전체 재현
 pip install -r requirements.txt
 ```
 
