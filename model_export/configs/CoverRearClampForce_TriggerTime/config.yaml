@@ -1,0 +1,9 @@
+# Settings for export_CoverRearClampForce_TriggerTime.py (XGB gate-trigger fill-time model)
+
+sample_folder: '/home/data/samsung/data_for_learning/cover_rear'
+split_file: 'train_test.json'            # relative to this folder
+output_name: 'filltime_predict_xgb.json' # name expected by injection_simulation (xgb_params_json default)
+
+# Passed directly to xgb.XGBRegressor(**xgb)
+xgb:
+  random_state: 0
