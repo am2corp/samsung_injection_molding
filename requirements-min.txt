@@ -1,0 +1,37 @@
+# --- JAX stack (GPU, CUDA 12) ---
+jax[cuda12]==0.4.30        # pulls jaxlib, jax-cuda12-plugin/pjrt and the nvidia-* CUDA wheels
+flax==0.8.5                # pulls optax, orbax-checkpoint, chex, msgpack, rich, ...
+optax==0.2.2
+jaxtyping==0.2.30
+einops==0.8.0
+
+# --- Scientific / data ---
+numpy==1.26.4              # keep <2: tensorflow 2.16 and numba 0.60 need it
+scipy==1.16.3
+pandas==2.3.3
+numba==0.60.0
+xgboost==3.1.2
+
+# --- TensorFlow (data pipeline in injection_simulation/src/data/dataset_filltime.py) ---
+tensorflow==2.16.1          # requires protobuf<5, ml-dtypes~=0.3.1, tensorboard 2.16.x
+keras==3.0.5                # paired with tensorflow 2.16.1
+tensorflow-datasets==4.9.9
+tensorflow-metadata==1.17.1 # generated with protobuf 4.25; newer releases import
+                            # google.protobuf.runtime_version (protobuf>=5.26 only)
+protobuf==4.25.8            # tensorflow 2.16 needs <5
+etils[edc,enp,epath,epy,etree]==1.13.0
+importlib_resources==6.5.2  # needed by tensorflow-datasets / etils.epath, but not declared by them
+
+# --- Visualization ---
+matplotlib==3.8.3
+plotly==6.5.0
+pillow==10.2.0
+
+# --- Utilities / UI ---
+tqdm==4.67.1
+typing_extensions==4.10.0
+rich==13.7.1
+psutil==5.9.8
+GPUtil==1.4.0
+simple-term-menu==1.6.6
+Flask==3.1.2               # only for ui/web.py

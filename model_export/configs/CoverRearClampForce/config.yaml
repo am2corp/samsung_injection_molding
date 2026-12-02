@@ -1,0 +1,16 @@
+# REFERENCE ONLY: original training settings of the JAX CoverRearClampForce model
+# (trained in samsung_SuperFastAccurateInjectionSimulation/modeling/exp_ClampForceModel).
+# Not read by any script in this repo.
+
+Model:
+  dim: 256
+
+Training:
+  epochs: 3000
+  learning_rate: 1e-5
+
+random_seed: 0
+# cache_file: '/home/workspace/samsung_2025/data/DataSetClampForceSeq'
+cache_file: '/home/code/samsung_SuperFastAccurateInjectionSimulation/cache_data/DataSetClampForceSeq'
+sample_folder: '/home/data/samsung/data_for_learning/cover_rear'
+force_process: False
