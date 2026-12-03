@@ -22,6 +22,9 @@ class RawDataForPhoneDeflection(tp.NamedTuple):
     # GT data
     deflection:pd.DataFrame = None
 
+    # [PATCH fix_y_direction_deflection] (X, Y) rotation applied by the preprocessing: [x, y]_processed = T @ [x, y]_original
+    xy_transform: np.ndarray = None
+
     @classmethod
     def _processing(
         cls,
@@ -61,6 +64,8 @@ class RawDataForPhoneDeflection(tp.NamedTuple):
             coordinates_df=coordinates,
             edges_df=edges,
         )
+        # [PATCH fix_y_direction_deflection] 180-degree consistency: product on the +Y side of the start node.
+        coordinates, has_flipped = cls._fix_y_direction(coordinates_df=coordinates, edges_df=edges)
         element_1d_processor.merge_with_coordinates(coord_df=coordinates)
         element_1d_df = element_1d_processor.df
 
@@ -79,6 +84,11 @@ class RawDataForPhoneDeflection(tp.NamedTuple):
 
                 deflection = deflection_flip
 
+            # [PATCH fix_y_direction_deflection] rotate the deflection target like the coordinates
+            if has_flipped:
+                deflection = deflection.copy()
+                deflection[['X','Y']] = -deflection[['X','Y']]
+
 
         return cls(
             coordinates=coordinates,
@@ -87,6 +97,8 @@ class RawDataForPhoneDeflection(tp.NamedTuple):
             properties=properties,
             pack_holding=pack_holding,
             deflection=deflection,
+            # [PATCH fix_y_direction_deflection]
+            xy_transform=cls._get_xy_transform(has_permuted=has_permuted, has_flipped=has_flipped),
         )
 
     @classmethod
@@ -111,7 +123,7 @@ class RawDataForPhoneDeflection(tp.NamedTuple):
             edges=edges,
             properties=properties,
             element_1d_udm=element_1d_udm,
-            filltime=deflection,
+            deflection=deflection,  # [PATCH fix_y_direction_deflection] was: filltime=deflection (no such argument)
             pack_holding=pack_holding,
         )
     
@@ -174,6 +186,65 @@ class RawDataForPhoneDeflection(tp.NamedTuple):
 
         return coordinates_df, has_permuted
     
+    # [PATCH fix_y_direction_deflection]
+    @classmethod
+    def _fix_y_direction(
+        cls,
+        coordinates_df: pd.DataFrame,
+        edges_df: pd.DataFrame,
+        ambiguity_ratio: float = 0.1,
+    ) -> tp.Tuple[pd.DataFrame, bool]:
+        """
+        Resolve the 180-degree ambiguity left by _check_xy (which only puts the length along Y).
+        Must run after _center_to_start_node (start node at X=0, Y=0).
+
+        Convention: the product lies on the +Y side of the start node.
+        If the product centroid is clearly on the -Y side, rotate 180 degrees around Z: (x, y) -> (-x, -y).
+        If |mean Y| <= ambiguity_ratio * (Y extent), the direction cannot be decided reliably:
+        coordinates are kept unchanged and a warning is raised.
+
+        Returns the coordinates and a flip indicator, used to rotate the deflection the same way.
+        """
+        import warnings
+
+        product_idx = np.unique(edges_df.values)
+        product_y = coordinates_df.loc[coordinates_df.index.intersection(product_idx), "Y"].values
+
+        mean_y = product_y.mean()
+        extent_y = product_y.max() - product_y.min()
+
+        if abs(mean_y) <= ambiguity_ratio * extent_y:
+            warnings.warn(
+                "Product lies on both sides of the start node along Y "
+                f"(mean Y={mean_y:.4g}, Y extent={extent_y:.4g}): Y direction kept unchanged. "
+                "Predictions for this part may depend on its orientation."
+            )
+            return coordinates_df, False
+
+        has_flipped = False
+        if mean_y < 0:
+            has_flipped = True
+            coordinates_df = coordinates_df.copy()
+            coordinates_df[["X", "Y"]] = -coordinates_df[["X", "Y"]]
+
+        return coordinates_df, has_flipped
+
+    # [PATCH fix_y_direction_deflection]
+    @classmethod
+    def _get_xy_transform(cls, has_permuted: bool, has_flipped: bool) -> np.ndarray:
+        """
+        2x2 matrix T of the (X, Y) changes made by _check_xy and _fix_y_direction:
+            [x, y]_processed = T @ [x, y]_original
+        T is a rotation (orthogonal), so the inverse is T.T: used to bring predicted deflections
+        back to the original axes.
+        """
+        T = np.eye(2)
+        if has_permuted:
+            T = np.array([[0., 1.], [-1., 0.]]) @ T   # (x, y) -> (y, -x)
+        if has_flipped:
+            T = -np.eye(2) @ T                        # (x, y) -> (-x, -y)
+        return T
+
     @classmethod
     def _center_to_start_node(
         cls,

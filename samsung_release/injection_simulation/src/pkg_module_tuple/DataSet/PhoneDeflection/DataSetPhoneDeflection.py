@@ -58,6 +58,10 @@ class DataSetPhoneDeflection(tp.NamedTuple):
     node_stiffness: Array[float,Shape['n_nodes, 9']] = None
     runner_coordinates: Array[float, Shape["n_runner, xyz"]] = None
 
+    # [PATCH fix_y_direction_deflection] (X, Y) rotation applied by the preprocessing: [x, y]_processed = xy_transform @ [x, y]_original
+    # Used to bring predicted deflections back to the original axes (see PhoneDeflectionPredictor.predict_to_df)
+    xy_transform: Array[float, Shape["2, 2"]] = None
+
     @classmethod
     def from_sample_dir(cls, sample_dir: str,
                         load_deflection:bool=True) -> "DataSetPhoneDeflection":
@@ -132,6 +136,9 @@ class DataSetPhoneDeflection(tp.NamedTuple):
             packing_pressure=packing_pressure,
 
             node_deflection=deflection,
+
+            # [PATCH fix_y_direction_deflection]
+            xy_transform=getattr(raw_data, 'xy_transform', None),
         )
 
     def subsample_product_nodes(

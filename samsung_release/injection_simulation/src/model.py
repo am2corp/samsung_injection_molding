@@ -945,8 +945,14 @@ class PhoneDeflectionPredictor(tp.NamedTuple):
         batch: DataSetPhoneDeflection,
     ) -> pd.DataFrame:
 
-        pred = self.predict(params=params,batch=batch)
+        # [PATCH fix_y_direction_deflection] predictions are in the preprocessed axes: [x, y]_processed = T @ [x, y]_original.
+        pred = np.array(self.predict(params=params,batch=batch))
         index = batch.node_raw_idx
+
+        # Bring X, Y back to the original axes (T is a rotation, so T^-1 = T^T; in row form: v @ T).
+        xy_transform = getattr(batch, 'xy_transform', None)
+        if xy_transform is not None:
+            pred[:, :2] = pred[:, :2] @ np.asarray(xy_transform)
 
         pred_df = pd.DataFrame(data=pred,
                     index=index,
