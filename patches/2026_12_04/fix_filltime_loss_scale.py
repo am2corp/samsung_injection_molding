@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Patch: fix the output scaling in the training loss of PhoneFilltimePredictor (model.py)
+and make the scaler optional (`use_scaler`).
 
 Problem
 -------
@@ -12,9 +13,18 @@ predicts values 10 times too small.
 
 Fix
 ---
-In `mse()`, only the ground truth is divided by `scaler`; the raw prediction is
-left unchanged (it is already in normalised units). This matches the clamp-force
-and deflection predictors. Inference (`predict()`) is not changed.
+In `mse()`, only the ground truth is divided by the scaler; the raw prediction is
+left unchanged. In addition, the predictor gets a `use_scaler` option, which applies
+to BOTH training and prediction so that the two always use the same scale:
+
+    ij.Model.phone.filltime.from_name(MODEL_NAME)                    # use_scaler=True (default)
+    ij.Model.phone.filltime.from_name(MODEL_NAME, use_scaler=False)  # no scaler
+
+    use_scaler=True  : the network learns filltime / 0.1, predict() multiplies by 0.1
+    use_scaler=False : the network learns filltime directly, predict() does not scale
+
+Always predict with the same `use_scaler` the parameters were trained with. The
+choice is NOT stored in the parameter file.
 
 Usage
 -----
@@ -25,6 +35,9 @@ Usage
 <path> can be the file model.py itself, or any folder that contains it
 (e.g. the project root or the `injection_simulation` folder).
 
+A file patched with the first version of this script (without `use_scaler`) is
+upgraded automatically.
+
 A backup of the original file is written next to it (*.bak_before_loss_scale_fix).
 To revert: copy the backup over model.py.
 
@@ -33,6 +46,7 @@ patched module, so it needs the project environment (jax, numpy, ...).
 """
 
 import argparse
+import difflib
 import importlib
 import re
 import shutil
@@ -41,21 +55,73 @@ from pathlib import Path
 
 TARGET_NAME = "model.py"
 PATCH_TAG = "[PATCH fix_filltime_loss_scale]"
+V2_TAG = "[PATCH fix_filltime_loss_scale v2]"
 BACKUP_SUFFIX = ".bak_before_loss_scale_fix"
 
-# The 2 original lines in PhoneFilltimePredictor.mse(), matched by content (whitespace-tolerant).
-OLD_BLOCK_RE = re.compile(
-    r"^(?P<indent>[ \t]*)runner_pred\s*=\s*runner_pred\s*\*\s*\(\s*1\s*/\s*self\.scaler\s*\)[ \t]*\n"
-    r"[ \t]*prod_pred\s*=\s*prod_pred\s*\*\s*\(\s*1\s*/\s*self\.scaler\s*\)[ \t]*\n",
-    re.MULTILINE,
-)
+# Only the body of this class is edited; other predictors have similar code.
+CLASS_RE = re.compile(r"^class PhoneFilltimePredictor\(.*?(?=^class |\Z)", re.MULTILINE | re.DOTALL)
 
-NEW_BLOCK = [
-    "# {tag} pred is the raw network output (from _apply_fn), already in normalised",
-    "# units: only the ground truth is divided by the scaler.",
-    "# Previous (wrong) logic, kept for reference:",
-    "# runner_pred = runner_pred * (1/self.scaler)",
-    "# prod_pred = prod_pred * (1/self.scaler)",
+# (description, pattern, replacement, expected number of matches), whitespace-tolerant.
+EDITS = [
+    (
+        "use_scaler option",
+        re.compile(r"^    scaler[ \t]*=[ \t]*1e-1[ \t]*\n", re.MULTILINE),
+        "    scaler=1e-1\n"
+        f"    # {V2_TAG} Applies to both training and prediction. Predict with the\n"
+        "    # same value the parameters were trained with.\n"
+        "    use_scaler: bool = True\n"
+        "\n"
+        "    @property\n"
+        "    def scale(self) -> float:\n"
+        "        return self.scaler if self.use_scaler else 1.0\n",
+        1,
+    ),
+    (
+        "from_name() / from_path() arguments",
+        re.compile(
+            r"(?P<last_arg>\]\s*=\s*\"bytearray\"|params_path\s*:\s*tp\.Optional\[str\]\s*=\s*None)"
+            r"[ \t]*,?[ \t]*\n    \)[ \t]*:[ \t]*\n"
+        ),
+        r"\g<last_arg>," "\n        use_scaler: bool = True\n    ):\n",
+        2,
+    ),
+    (
+        "from_name() / from_path() return value",
+        re.compile(r"^(?P<line>            model=Model\(.*\)),?[ \t]*\n", re.MULTILINE),
+        r"\g<line>," "\n            use_scaler=use_scaler,\n",
+        2,
+    ),
+    (
+        "_post_process() scaling",
+        re.compile(
+            r"^(?P<head>        (?P<var>product_predict|runner_predict)\s*=\s*(?P=var)\s*\*\s*)self\.scaler\b",
+            re.MULTILINE,
+        ),
+        r"\g<head>self.scale",
+        2,
+    ),
+    (
+        "mse() prediction",
+        re.compile(
+            # Original lines, optionally commented out below the notes of the first patch version.
+            r"^(?:        # \[PATCH fix_filltime_loss_scale\].*\n        # units:.*\n        # Previous.*\n)?"
+            r"        (?:# )?runner_pred\s*=\s*runner_pred\s*\*\s*\(\s*1\s*/\s*self\.scaler\s*\)[ \t]*\n"
+            r"        (?:# )?prod_pred\s*=\s*prod_pred\s*\*\s*\(\s*1\s*/\s*self\.scaler\s*\)[ \t]*\n",
+            re.MULTILINE,
+        ),
+        f"        # {V2_TAG} pred is the raw network output (from _apply_fn), already in\n"
+        "        # the scaled units: only the ground truth is divided by the scale.\n",
+        1,
+    ),
+    (
+        "mse() ground truth",
+        re.compile(
+            r"^(?P<head>        (?:runner|prod)_gt\s*=\s*gt\[[01]\]\.flatten\(\)\s*\*\s*\(\s*1\s*/\s*)self\.scaler\b",
+            re.MULTILINE,
+        ),
+        r"\g<head>self.scale",
+        2,
+    ),
 ]
 
 # The module path relative to the folder that must be on sys.path for imports to work.
@@ -88,18 +154,20 @@ def find_target(path: Path) -> Path:
 
 def patch_source(source: str) -> str:
     """Return the patched source. Exit with a clear message if the patch cannot be applied safely."""
-    matches = list(OLD_BLOCK_RE.finditer(source))
-    if len(matches) != 1:
-        sys.exit(
-            f"ERROR: expected exactly 1 occurrence of the original code block, found {len(matches)}.\n"
-            "The file differs from the shipped version. Nothing was changed.\n"
-            "Please apply the change manually (see the patch instructions)."
-        )
+    m = CLASS_RE.search(source)
+    if m is None:
+        sys.exit("ERROR: class PhoneFilltimePredictor not found. Nothing was changed.")
 
-    m = matches[0]
-    indent = m.group("indent")
-    new_block = "".join(f"{indent}{line.format(tag=PATCH_TAG)}\n" for line in NEW_BLOCK)
-    return source[: m.start()] + new_block + source[m.end():]
+    body = m.group(0)
+    for name, pattern, replacement, expected in EDITS:
+        body, count = pattern.subn(replacement, body)
+        if count != expected:
+            sys.exit(
+                f"ERROR: {name}: expected exactly {expected} occurrence(s) of the original code, found {count}.\n"
+                "The file differs from the shipped version. Nothing was changed.\n"
+                "Please apply the change manually (see the patch instructions)."
+            )
+    return source[: m.start()] + body + source[m.end():]
 
 
 def apply_patch(target: Path, dry_run: bool) -> bool:
@@ -108,10 +176,11 @@ def apply_patch(target: Path, dry_run: bool) -> bool:
     newline = "\r\n" if "\r\n" in raw else "\n"
     source = raw.replace("\r\n", "\n")
 
-    if PATCH_TAG in source:
+    if V2_TAG in source:
         print(f"Already patched (the fix is present): {target}")
         return False
 
+    upgrading = PATCH_TAG in source  # patched with the first version of this script
     patched = patch_source(source)
 
     try:
@@ -120,31 +189,36 @@ def apply_patch(target: Path, dry_run: bool) -> bool:
         sys.exit(f"ERROR: patched file would not compile ({e}). Nothing was changed.")
 
     if dry_run:
-        print(f"[dry-run] Would patch: {target}")
-        print("[dry-run] The 2 lines in PhoneFilltimePredictor.mse() become:")
-        for line in NEW_BLOCK:
-            print("    " + line.format(tag=PATCH_TAG))
+        print(f"[dry-run] Would {'upgrade' if upgrading else 'patch'}: {target}")
+        sys.stdout.writelines(
+            difflib.unified_diff(
+                source.splitlines(keepends=True), patched.splitlines(keepends=True),
+                "model.py (current)", "model.py (patched)",
+            )
+        )
         return True
 
     backup = target.with_name(target.name + BACKUP_SUFFIX)
-    if backup.exists():
+    if backup.exists() and upgrading:
+        print("Upgrading from the first patch version; the existing backup of the original file is kept.")
+    elif backup.exists():
         sys.exit(f"ERROR: backup already exists ({backup}). Remove or rename it first. Nothing was changed.")
-    shutil.copy2(target, backup)
+    else:
+        shutil.copy2(target, backup)
 
     target.write_bytes(patched.replace("\n", newline).encode("utf-8"))
-    print(f"Patched: {target}")
+    print(f"{'Upgraded' if upgrading else 'Patched'}: {target}")
     print(f"Backup:  {backup}")
     return True
 
 
 # ----------------------------------------------------------------------------------
-# Self-check: a raw output equal to gt / scaler is exactly what predict() turns back
-# into gt, so its loss must be 0. A raw output equal to gt (10x too small after
-# predict()) must give a large loss.
+# Self-check: for both values of use_scaler, the raw network output that gives zero loss
+# must be turned back into the ground truth by the prediction step.
 # ----------------------------------------------------------------------------------
 def import_predictor_class(target: Path):
     parents = target.parents
-    if tuple(p.name for p in reversed(parents[:2])) != MODULE_PARTS:
+    if (parents[1].name, parents[0].name) != MODULE_PARTS:
         raise ImportError(f"unexpected folder layout around {target}")
     sys.path.insert(0, str(parents[2]))
     sys.path.insert(1, str(parents[3]))
@@ -153,37 +227,53 @@ def import_predictor_class(target: Path):
 
 
 def self_check(target: Path) -> bool:
-    import numpy as np
-
     try:
+        import numpy as np
+        import jax.numpy as jnp
+
         cls = import_predictor_class(target)
     except Exception as e:  # noqa: BLE001
         print(f"Self-check SKIPPED: could not import the module ({type(e).__name__}: {e}).")
         print("Run this script with the project's Python environment to verify the patch.")
         return False
 
-    predictor = cls(model=None)  # mse() does not use the network
-    s = predictor.scaler
+    if "use_scaler" not in cls._fields:
+        print("Self-check FAILED: the patch is not applied (no use_scaler option)")
+        return False
 
     rng = np.random.default_rng(0)
-    gt = (rng.uniform(0.0, 0.5, size=(200, 1)), rng.uniform(0.3, 0.6, size=(3000, 1)))
+    gt = (
+        jnp.asarray(rng.uniform(0.0, 0.5, size=(200, 1))),
+        jnp.asarray(rng.uniform(0.3, 0.6, size=(3000, 1))),
+    )
+    no_edges = np.zeros(0, dtype=int)  # without edges, the runner smoothing changes nothing
 
-    loss_right = float(predictor.mse(pred=(gt[0] / s, gt[1] / s), gt=gt))
-    loss_wrong = float(predictor.mse(pred=gt, gt=gt))
+    ok = cls(model=None).use_scaler is True  # the default must stay True
+    for use_scaler, scale in ((True, cls.scaler), (False, 1.0)):
+        predictor = cls(model=None, use_scaler=use_scaler)  # the network itself is not needed
+        raw = (gt[0] / scale, gt[1] / scale)
+        loss = float(predictor.mse(pred=raw, gt=gt))
+        loss_off = float(predictor.mse(pred=(raw[0] * 10, raw[1] * 10), gt=gt))
+        pred = predictor._post_process(
+            runner_predict=raw[0], product_predict=raw[1],
+            runner_senders=no_edges, runner_receivers=no_edges,
+        )
+        err = max(float(jnp.abs(p - g).max()) for p, g in zip(pred, gt))
+        print(f"  use_scaler={use_scaler!s:5}: loss={loss:.6f}, prediction error={err:.6f}, loss if 10x off={loss_off:.3f}")
+        ok = ok and loss < 1e-5 and err < 1e-5 and loss_off > 1e-2
 
-    print(f"  loss for raw output = gt / scaler (correct after predict()): {loss_right:.6f}")
-    print(f"  loss for raw output = gt          (10x too small)          : {loss_wrong:.6f}")
-
-    if loss_right < 1e-6 and loss_wrong > 1e-2:
-        print("Self-check PASSED: the loss trains the network to the scale predict() expects")
-        return True
-    print("Self-check FAILED: the loss and predict() use different scales")
-    return False
+    if ok:
+        print("Self-check PASSED: training and prediction use the same scale, with and without the scaler")
+    else:
+        print("Self-check FAILED: training and prediction use different scales")
+    return ok
 
 
 # ----------------------------------------------------------------------------------
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fix the output scaling in PhoneFilltimePredictor's training loss.")
+    parser = argparse.ArgumentParser(
+        description="Fix the output scaling in PhoneFilltimePredictor's training loss and add the use_scaler option."
+    )
     parser.add_argument("path", type=Path, help=f"{TARGET_NAME} or a folder containing it")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dry-run", action="store_true", help="show what would change, modify nothing")
