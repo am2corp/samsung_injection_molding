@@ -665,8 +665,6 @@ class PhoneFilltimePredictor(tp.NamedTuple):
         
         runner_pred, prod_pred = pred     
         
-        runner_pred = runner_pred * (1/self.scaler)
-        prod_pred = prod_pred * (1/self.scaler)
         runner_gt = gt[0].flatten() * (1/self.scaler)
         prod_gt = gt[1].flatten() * (1/self.scaler)
 
